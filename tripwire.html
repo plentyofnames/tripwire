@@ -45,6 +45,17 @@
     background: #0f3460;
   }
   .toolbar button:disabled { opacity: 0.35; cursor: default; background: #16213e; }
+  .toolbar select {
+    background: #16213e;
+    color: #e0e0e0;
+    border: 1px solid #0f3460;
+    padding: 6px 8px;
+    font-family: inherit;
+    font-size: 13px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .toolbar .groove-label { font-size: 13px; color: #a0a0c0; }
   .toolbar .filename {
     color: #e94560;
     font-size: 13px;
@@ -354,6 +365,33 @@
     padding:6px 4px; font-family:inherit; font-size:13px; border-radius:4px; text-align:center;">
 </div>
 
+<div class="toolbar" style="margin-top:-8px;" title="Preview only: on the hardware these are set on the module">
+  <span class="groove-label">Shuffle</span>
+  <select id="shuffleSel">
+    <option value="1">1 (straight)</option>
+    <option value="2">2</option>
+    <option value="3">3</option>
+    <option value="4">4</option>
+    <option value="5">5</option>
+    <option value="6">6</option>
+    <option value="7">7</option>
+  </select>
+  <span class="groove-label">Timing</span>
+  <select id="timingSel">
+    <option value="trip">Trip</option>
+    <option value="shake">Shake</option>
+    <option value="push">Push</option>
+    <option value="clave">Clave</option>
+  </select>
+  <span class="groove-label">Feeling</span>
+  <select id="feelingSel">
+    <option value="tight">Tight</option>
+    <option value="rolls">Rolls</option>
+    <option value="flam">Flam</option>
+    <option value="slop">Slop</option>
+  </select>
+</div>
+
 <div class="workspace">
   <div>
     <div class="grid-container" id="gridContainer"></div>
@@ -380,7 +418,17 @@
   <b>Fill x4:</b> For 64-step tracks (Kick, Snare) &mdash; copies the first 16 steps into all remaining slots (17&ndash;64). <em>This overwrites whatever was in those slots</em>, so use it to quickly tile a 16-step idea across the full bar.<br>
   <b>Copy / Paste:</b> <b>copy</b>, <b>paste</b> and <b>clear</b> next to a track act on its active pattern; you can paste into another pattern or another track. A 16-step pattern pasted into Kick or Snare loops at length 16; a 64-step pattern pasted into a 16-step track keeps its first 16 steps. <b>Copy / Paste / Clear all tracks</b> below the editor act on all six patterns shown.<br>
   <b>Undo:</b> Undo and Redo (Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z) cover every pattern edit, including moving, sorting, generating and loading.<br>
-  <b>Preview timing:</b> Playback uses straight 16ths. The module's Shuffle, Timing and Feeling aren't simulated yet.
+  <b>Shuffle / Timing / Feeling:</b> The preview plays with the module's own timing for every combination, measured from its trigger outputs. These settings aren't saved in the <code>.txt</code> &mdash; on the hardware you set them on the module.
+
+  <details style="margin-top:10px">
+    <summary style="cursor:pointer; color:#888">How the timing works</summary>
+    <div style="margin-top:6px; padding-left:10px; border-left:2px solid #0f3460;">
+      <b>Shuffle 1&ndash;7:</b> in the order of the module's Shuffle encoder. Shuffle 1 is straight in every Timing.<br>
+      <b>Timing:</b> <b>Trip</b> puts the steps of each beat on a tuplet grid (7, 9, 5, 6, 8 or 9 per beat for Shuffles 2&ndash;7). <b>Shake</b> delays only the off-beat 16ths, <b>Push</b> delays the last three 16ths of each beat, and <b>Clave</b> keeps a 3:3:2 skeleton and repeats every half bar.<br>
+      <b>Feeling:</b> <b>Tight</b> &mdash; all tracks on the grid. <b>Flam</b> &mdash; Kick and Snare slightly late. <b>Slop</b> &mdash; Kick, Snare and both Hihats slightly late. <b>Rolls</b> &mdash; every Hihat 2 hit becomes a burst that runs up to the next step. The delays and roll speed depend on the Shuffle.<br>
+      Measured at 121&nbsp;BPM from every combination and reduced to exact rules (within 0.05&nbsp;ms of the hardware); everything scales with the tempo.
+    </div>
+  </details>
 
   <details style="margin-top:10px">
     <summary style="cursor:pointer; color:#888">Generating patterns with Strudel syntax</summary>
@@ -1538,11 +1586,83 @@ function getStepDuration() {
   return 60 / getBPM() / 4;
 }
 
-// Position of a step within its 16-step bar (0..16). Straight 16ths for now: the module's
-// Shuffle/Timing/Feeling are much subtler than the manual's illustrations and will be added
-// here once measured from recordings.
+// --- Stolperbeats Shuffle / Timing / Feeling ---
+// Measured from the module's trigger outputs (Stolperbeats Analyzer: every combination at
+// 121 BPM, reduced to exact rules that match all 85,056 recorded triggers within 0.05 ms;
+// they scale with tempo). GROOVES[timing][shuffle - 1] = [grid, numerators]: step n of the
+// bar sits numerators[n] / grid beats after the downbeat (Tight).
+const GROOVES = {
+  trip: [
+    [4, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]],   // straight
+    [7, [0, 2, 4, 6, 7, 9, 11, 13, 14, 16, 18, 20, 21, 23, 25, 27]],
+    [9, [0, 2, 5, 7, 9, 11, 14, 16, 18, 20, 23, 25, 27, 29, 32, 34]],
+    [5, [0, 1, 3, 4, 5, 6, 8, 9, 10, 11, 13, 14, 15, 16, 18, 19]],
+    [6, [0, 1, 4, 5, 6, 7, 10, 11, 12, 13, 16, 17, 18, 19, 22, 23]],
+    [8, [0, 1, 5, 7, 8, 9, 13, 15, 16, 17, 21, 23, 24, 25, 29, 31]],
+    [9, [0, 1, 6, 8, 9, 10, 15, 17, 18, 19, 24, 26, 27, 28, 33, 35]],
+  ],
+  shake: [
+    [4, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]],   // straight
+    [14, [0, 4, 7, 11, 14, 18, 21, 25, 28, 32, 35, 39, 42, 46, 49, 53]],
+    [36, [0, 11, 18, 29, 36, 47, 54, 65, 72, 83, 90, 101, 108, 119, 126, 137]],
+    [10, [0, 3, 5, 8, 10, 13, 15, 18, 20, 23, 25, 28, 30, 33, 35, 38]],
+    [24, [0, 7, 12, 19, 24, 31, 36, 43, 48, 55, 60, 67, 72, 79, 84, 91]],
+    [16, [0, 5, 8, 13, 16, 21, 24, 29, 32, 37, 40, 45, 48, 53, 56, 61]],
+    [6, [0, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18, 20, 21, 23]],
+  ],
+  push: [
+    [4, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]],   // straight
+    [28, [0, 8, 15, 22, 28, 36, 43, 50, 56, 64, 71, 78, 84, 92, 99, 106]],
+    [36, [0, 10, 19, 28, 36, 46, 55, 64, 72, 82, 91, 100, 108, 118, 127, 136]],
+    [20, [0, 6, 11, 16, 20, 26, 31, 36, 40, 46, 51, 56, 60, 66, 71, 76]],
+    [24, [0, 7, 13, 19, 24, 31, 37, 43, 48, 55, 61, 67, 72, 79, 85, 91]],
+    [16, [0, 5, 9, 13, 16, 21, 25, 29, 32, 37, 41, 45, 48, 53, 57, 61]],
+    [36, [0, 11, 20, 29, 36, 47, 56, 65, 72, 83, 92, 101, 108, 119, 128, 137]],
+  ],
+  clave: [
+    [4, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]],   // straight
+    [28, [0, 8, 16, 21, 29, 37, 42, 50, 56, 64, 72, 77, 85, 93, 98, 106]],
+    [36, [0, 10, 22, 27, 37, 49, 54, 64, 72, 82, 94, 99, 109, 121, 126, 136]],
+    [20, [0, 6, 12, 15, 21, 27, 30, 36, 40, 46, 52, 55, 61, 67, 70, 76]],
+    [24, [0, 8, 15, 18, 26, 33, 36, 44, 48, 56, 63, 66, 74, 81, 84, 92]],
+    [32, [0, 9, 20, 24, 33, 44, 48, 56, 64, 73, 84, 88, 97, 108, 112, 120]],
+    [36, [0, 11, 23, 27, 37, 50, 54, 64, 72, 83, 95, 99, 109, 122, 126, 136]],
+  ],
+};
+// per Shuffle 1-7: Flam/Slop delay = 1/n beat, Rolls interval = 1/n beat
+const FLAM_DELAY_DEN = [16, 28, 36, 20, 24, 32, 36];
+const ROLL_INTERVAL_DEN = [16, 14, 18, 20, 12, 16, 18];
+
+let shuffleLevel = 1;
+let timingMode = 'trip';
+let feelingMode = 'tight';
+
+// Tight position of a step within its 16-step bar, in 16ths (0..16)
 function getStepBarPos(stepInBar) {
-  return stepInBar;
+  const [grid, nums] = GROOVES[timingMode][shuffleLevel - 1];
+  return nums[stepInBar] * 4 / grid;
+}
+
+// Trigger positions (in 16ths from the bar downbeat) that track ti fires when it plays step stepInBar
+function stepTriggers(ti, stepInBar) {
+  const s = shuffleLevel - 1;
+  const [grid, nums] = GROOVES[timingMode][s];
+  const pos = nums[stepInBar] * 4 / grid;
+  // Flam: Kick and Snare late; Slop: Hihats too
+  if ((feelingMode === 'flam' && ti <= 1) || (feelingMode === 'slop' && ti <= 3)) {
+    return [pos + 4 / FLAM_DELAY_DEN[s]];
+  }
+  // Rolls: Hihat 2 also fires on every multiple of the roll interval (counted from the downbeat)
+  // strictly after its step and strictly before the next step position. Integer maths keeps the
+  // boundaries exact: k/r beats vs n/grid beats.
+  if (feelingMode === 'rolls' && ti === 3) {
+    const r = ROLL_INTERVAL_DEN[s];
+    const next = stepInBar < 15 ? nums[stepInBar + 1] : 4 * grid;
+    const out = [pos];
+    for (let k = Math.floor(nums[stepInBar] * r / grid) + 1; k * grid < next * r; k++) out.push(k * 4 / r);
+    return out;
+  }
+  return [pos];
 }
 
 // --- Synthesized drum sounds ---
@@ -1715,34 +1835,38 @@ function chokeGroup(trackIndex, time) {
   const group = CHOKE_GROUPS[trackIndex];
   if (!group) return;
   const active = activeChokeNodes[group];
-  if (active) {
-    // fast fade-out to avoid click
-    active.gain.gain.setValueAtTime(active.gain.gain.value, time);
-    active.gain.gain.linearRampToValueAtTime(0, time + 0.005);
-    if (active.source && active.source.stop) {
-      try { active.source.stop(time + 0.01); } catch(e) {}
-    }
+  if (!active) return;
+  // choked no later than it starts (both hihats on one step): it never sounds
+  if (time <= active.start) {
+    try { active.source.stop(time); } catch(e) {}
+    return;
   }
+  // fast fade-out from wherever the envelope is at that moment; reading gain.value instead
+  // would give the value now, which is 1.0 for a hit that hasn't started yet (Rolls bursts)
+  const g = active.gain.gain;
+  if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(time);
+  else g.cancelScheduledValues(time);
+  g.setTargetAtTime(0, time, 0.0015);
+  try { active.source.stop(time + 0.01); } catch(e) {}
 }
 
 function triggerVoice(ctx, ti, time) {
   chokeGroup(ti, time);
-  if (sampleBuffers[ti]) {
-    const nodes = playSampleBuffer(ctx, time, sampleBuffers[ti]);
-    if (CHOKE_GROUPS[ti]) activeChokeNodes[CHOKE_GROUPS[ti]] = nodes;
-  } else {
-    const nodes = SOUND_FNS[ti](ctx, time);
-    if (CHOKE_GROUPS[ti] && nodes) activeChokeNodes[CHOKE_GROUPS[ti]] = nodes;
-  }
+  const nodes = sampleBuffers[ti] ? playSampleBuffer(ctx, time, sampleBuffers[ti]) : SOUND_FNS[ti](ctx, time);
+  if (CHOKE_GROUPS[ti] && nodes) activeChokeNodes[CHOKE_GROUPS[ti]] = { ...nodes, start: time };
 }
 
+// time is the step's Tight time; Feeling can move a track's hit or add Rolls hits
 function scheduleStep(stepIndex, time) {
   const ctx = getAudioCtx();
+  const stepDur = getStepDuration();
+  const stepInBar = stepIndex % 16;
+  const base = getStepBarPos(stepInBar);
   TRACKS.forEach((track, ti) => {
     const s = track.steps === 16 ? stepIndex % 16 : stepIndex;
     if (!activeSteps(ti)[s]) return;
     if (trackMuted[ti]) return;
-    triggerVoice(ctx, ti, time);
+    for (const pos of stepTriggers(ti, stepInBar)) triggerVoice(ctx, ti, time + (pos - base) * stepDur);
   });
 }
 
@@ -1812,6 +1936,25 @@ document.getElementById('bpmInput').addEventListener('change', (e) => {
   // the scheduler already moved barStartTime to the next bar after step 15
   if (stepInBar === 15) barStartTime += 16 * stepDur;
 });
+
+// preview only; changes take effect from the next scheduled step
+document.getElementById('shuffleSel').addEventListener('change', (e) => {
+  shuffleLevel = parseInt(e.target.value);
+  showGroove();
+});
+document.getElementById('timingSel').addEventListener('change', (e) => {
+  timingMode = e.target.value;
+  showGroove();
+});
+document.getElementById('feelingSel').addEventListener('change', (e) => {
+  feelingMode = e.target.value;
+  showGroove();
+});
+
+function showGroove() {
+  const name = (id) => { const sel = document.getElementById(id); return sel.options[sel.selectedIndex].text; };
+  showStatus(`Shuffle ${shuffleLevel} · ${name('timingSel')} · ${name('feelingSel')}`);
+}
 
 
 // --- Visual playhead ---
